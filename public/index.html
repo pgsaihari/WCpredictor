@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>World Cup Predictor</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f7f7f7; color: #1f2937; }
+    header { background: #111827; color: white; padding: 18px 24px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .card { background: white; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+    input, select, button { padding: 10px; border-radius: 8px; border: 1px solid #d1d5db; }
+    button { cursor: pointer; background: #111827; color: white; border: 0; }
+    button.secondary { background: #4b5563; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .muted { color: #6b7280; font-size: 13px; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #e5e7eb; font-size: 12px; }
+    .hidden { display: none; }
+    .error { color: #b91c1c; }
+    .success { color: #047857; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>World Cup Predictor</h1>
+    <div id="config" class="muted"></div>
+  </header>
+
+  <main>
+    <section class="card" id="loginCard">
+      <h2>Login</h2>
+      <p class="muted">Friends-only simple login. Enter your name.</p>
+      <div class="row">
+        <input id="nameInput" placeholder="Your name" />
+        <button onclick="login()">Login</button>
+      </div>
+    </section>
+
+    <section id="app" class="hidden">
+      <section class="card">
+        <div class="row" style="justify-content: space-between;">
+          <div>
+            <h2 id="welcome"></h2>
+            <p class="muted">Match predictions close 10 minutes before kickoff.</p>
+          </div>
+          <button class="secondary" onclick="syncNow()">Sync fixtures/results</button>
+        </div>
+        <p id="message"></p>
+      </section>
+
+      <section class="card">
+        <h2>Tournament Prediction</h2>
+        <p class="muted">Predict winner and finalists. You can edit this until you decide to lock it manually in future version.</p>
+        <div class="row">
+          <select id="winnerSelect"></select>
+          <select id="finalistOneSelect"></select>
+          <select id="finalistTwoSelect"></select>
+          <button onclick="saveTournamentPrediction()">Save</button>
+        </div>
+        <p id="tournamentStatus" class="muted"></p>
+      </section>
+
+      <section class="card">
+        <h2>Leaderboard</h2>
+        <table>
+          <thead><tr><th>Rank</th><th>Name</th><th>Match Points</th><th>Tournament Points</th><th>Total</th></tr></thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>Fixtures & Predictions</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th><th>Match</th><th>Status</th><th>Real Score</th><th>Your Prediction</th><th>Points</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="matchesBody"></tbody>
+        </table>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    let currentUser = JSON.parse(localStorage.getItem('wcUser') || 'null');
+    let teams = [];
+
+    function headers() {
+      return currentUser ? { 'Content-Type': 'application/json', 'x-user-id': currentUser.id } : { 'Content-Type': 'application/json' };
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function showMessage(text, type = '') {
+      const el = document.getElementById('message');
+      el.textContent = text;
+      el.className = type;
+      if (text) setTimeout(() => { el.textContent = ''; el.className = ''; }, 4000);
+    }
+
+    async function login() {
+      const name = document.getElementById('nameInput').value.trim();
+      if (!name) return;
+      currentUser = await api('/api/login', { method: 'POST', body: JSON.stringify({ name }) });
+      localStorage.setItem('wcUser', JSON.stringify(currentUser));
+      await init();
+    }
+
+    async function syncNow() {
+      try {
+        showMessage('Syncing fixtures/results...');
+        const result = await api('/api/sync', { method: 'POST' });
+        showMessage(`Synced ${result.count} matches from ${result.source}`, 'success');
+        await loadAll();
+      } catch (err) {
+        showMessage(err.message, 'error');
+      }
+    }
+
+    async function loadConfig() {
+      const config = await api('/api/config');
+      document.getElementById('config').textContent = `Provider: ${config.provider} | Prediction lock: ${config.lockMinutes} minutes before kickoff`;
+    }
+
+    async function loadTeams() {
+      teams = await api('/api/teams');
+      const options = teams.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+      document.getElementById('winnerSelect').innerHTML = `<option value="">Winner</option>${options}`;
+      document.getElementById('finalistOneSelect').innerHTML = `<option value="">Finalist 1</option>${options}`;
+      document.getElementById('finalistTwoSelect').innerHTML = `<option value="">Finalist 2</option>${options}`;
+    }
+
+    async function loadTournamentPrediction() {
+      const p = await api('/api/tournament-prediction');
+      if (!p) {
+        document.getElementById('tournamentStatus').textContent = 'No tournament prediction saved yet.';
+        return;
+      }
+      document.getElementById('winnerSelect').value = p.winner_team_id;
+      document.getElementById('finalistOneSelect').value = p.finalist_one_team_id;
+      document.getElementById('finalistTwoSelect').value = p.finalist_two_team_id;
+      document.getElementById('tournamentStatus').textContent = `Saved: winner ${p.winner}, finalists ${p.finalist_one} and ${p.finalist_two}. Points: ${p.points || 0}`;
+    }
+
+    async function saveTournamentPrediction() {
+      try {
+        await api('/api/tournament-prediction', {
+          method: 'POST',
+          body: JSON.stringify({
+            winnerTeamId: document.getElementById('winnerSelect').value,
+            finalistOneTeamId: document.getElementById('finalistOneSelect').value,
+            finalistTwoTeamId: document.getElementById('finalistTwoSelect').value
+          })
+        });
+        showMessage('Tournament prediction saved.', 'success');
+        await loadTournamentPrediction();
+      } catch (err) {
+        showMessage(err.message, 'error');
+      }
+    }
+
+    async function loadLeaderboard() {
+      const rows = await api('/api/leaderboard');
+      document.getElementById('leaderboardBody').innerHTML = rows.map(r => `
+        <tr><td>${r.rank}</td><td>${escapeHtml(r.name)}</td><td>${r.match_points}</td><td>${r.tournament_points}</td><td><strong>${r.total_points}</strong></td></tr>
+      `).join('');
+    }
+
+    async function loadMatches() {
+      const matches = await api('/api/matches');
+      document.getElementById('matchesBody').innerHTML = matches.map(m => {
+        const canEdit = m.prediction_open;
+        const homePrediction = m.predicted_home_score ?? '';
+        const awayPrediction = m.predicted_away_score ?? '';
+        const score = m.home_score === null || m.away_score === null ? '-' : `${m.home_score} - ${m.away_score}`;
+        const points = m.points === null || m.points === undefined ? '-' : m.points;
+        return `
+          <tr>
+            <td>${new Date(m.utc_date).toLocaleString()}</td>
+            <td><strong>${escapeHtml(m.home_team)}</strong> vs <strong>${escapeHtml(m.away_team)}</strong><br><span class="muted">${escapeHtml(m.stage || '')} ${escapeHtml(m.group_name || '')} ${escapeHtml(m.venue || '')}</span></td>
+            <td><span class="pill">${escapeHtml(m.status)}</span></td>
+            <td>${score}</td>
+            <td><input style="width:50px" id="h-${m.id}" type="number" min="0" value="${homePrediction}" ${canEdit ? '' : 'disabled'} /> - <input style="width:50px" id="a-${m.id}" type="number" min="0" value="${awayPrediction}" ${canEdit ? '' : 'disabled'} /></td>
+            <td>${points}</td>
+            <td><button onclick="saveMatchPrediction(${m.id})" ${canEdit ? '' : 'disabled'}>${canEdit ? 'Save' : 'Locked'}</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function saveMatchPrediction(matchId) {
+      try {
+        await api('/api/predictions/match', {
+          method: 'POST',
+          body: JSON.stringify({
+            matchId,
+            homeScore: Number(document.getElementById(`h-${matchId}`).value),
+            awayScore: Number(document.getElementById(`a-${matchId}`).value)
+          })
+        });
+        showMessage('Prediction saved.', 'success');
+        await loadMatches();
+      } catch (err) {
+        showMessage(err.message, 'error');
+      }
+    }
+
+    async function loadAll() {
+      await loadConfig();
+      await loadTeams();
+      await loadTournamentPrediction();
+      await loadLeaderboard();
+      await loadMatches();
+    }
+
+    async function init() {
+      if (!currentUser) return loadConfig().catch(() => {});
+      document.getElementById('loginCard').classList.add('hidden');
+      document.getElementById('app').classList.remove('hidden');
+      document.getElementById('welcome').textContent = `Hi, ${currentUser.name}`;
+      await loadAll();
+    }
+
+    function escapeHtml(value) {
+      return String(value || '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    }
+
+    init().catch(err => showMessage(err.message, 'error'));
+  </script>
+</body>
+</html>

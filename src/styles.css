@@ -1,0 +1,31 @@
+:root { font-family: Inter, system-ui, sans-serif; color: #15202b; background: #f4f7fb; }
+body { margin: 0; }
+.shell { max-width: 1100px; margin: 0 auto; padding: 28px; }
+.login { min-height: 80vh; display: grid; place-items: center; }
+.card { background: white; border: 1px solid #e3e8ef; border-radius: 18px; padding: 22px; box-shadow: 0 8px 26px rgba(15, 23, 42, .07); }
+.hero { max-width: 460px; text-align: center; }
+h1, h2, h3 { margin: 0 0 10px; }
+p { color: #536171; margin: 4px 0 12px; }
+input, select { padding: 11px 12px; border: 1px solid #cfd8e3; border-radius: 10px; font-size: 15px; background: white; }
+button { display: inline-flex; align-items: center; gap: 8px; justify-content: center; padding: 11px 14px; border: 0; border-radius: 10px; background: #0f766e; color: white; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button.secondary { background: #e7eef7; color: #1f2a37; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.tabs button { background: white; color: #243447; border: 1px solid #dbe4ee; }
+.tabs button.active { background: #0f766e; color: white; }
+.message { padding: 12px 14px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; color: #9a3412; }
+.fixtures { display: grid; gap: 14px; }
+.match-head { display: flex; justify-content: space-between; gap: 20px; }
+.score { font-size: 28px; font-weight: 800; text-align: right; }
+.score span { display: block; font-size: 12px; color: #536171; margin-top: 4px; }
+.prediction { background: #ecfdf5; border-radius: 10px; padding: 10px; color: #065f46; }
+.predict-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.predict-form input { width: 70px; text-align: center; }
+.grid-form { display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr)); gap: 14px; align-items: end; }
+.grid-form label { display: grid; gap: 7px; font-weight: 700; }
+.leader-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e7eef7; }
+th { color: #536171; }
+@media (max-width: 760px) { .topbar, .match-head, .leader-title { flex-direction: column; align-items: flex-start; } .grid-form { grid-template-columns: 1fr; } }
